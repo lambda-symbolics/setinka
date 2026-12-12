@@ -170,6 +170,21 @@
          (test-equal nil (memory-store-writes store)
                      :description "loading never writes the store"))))))
 
+(define-test test-durable-dependent-precedence
+  (dolist (case '(((:family "large" :size "xl") nil "xl" :durable)
+                  ((:family "large" :size "bad") nil "l" :durable)
+                  ((:size "xl") (:family "large") "xl" :durable)
+                  ((:size "xl") (:family "large" :size "l") "l" :override)))
+    (destructuring-bind (values overrides size source) case
+      (let* ((store         (make-instance 'memory-store :values values))
+             (configuration (configuration-load :registry      (configuration-tests--registry)
+                                                :store         store
+                                                :environment-p nil
+                                                :overrides     overrides)))
+        (test-equal size (config :size configuration))
+        (test-equal source (configuration-setting-source configuration :size))
+        (test-equal nil (memory-store-writes store))))))
+
 (define-test test-invalid-durable-values-are-dropped
   (configuration-tests--call-with-environment
    nil

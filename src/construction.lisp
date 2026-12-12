@@ -79,7 +79,8 @@ fails at load rather than at first use."
   (let ((configuration (make-instance 'configuration
                                       :registry              (setting-registry--snapshot registry)
                                       :store                 store
-                                      :validation-deferred-p validation-deferred-p)))
+                                      :validation-deferred-p validation-deferred-p))
+        (explicit      (make-hash-table :test #'eq)))
     (configuration--check-override-names configuration overrides)
     (dolist (setting (configuration-setting-list configuration))
       (unless (eq (setting-scope setting) ':derived)
@@ -88,6 +89,10 @@ fails at load rather than at first use."
               (if environment-p
                   (configuration--environment-value setting)
                   (values nil nil))
+            ;; A repair can inherit the source of a different setting. Only
+            ;; direct assignments take precedence over a saved value here.
+            (when (or override environment-p)
+              (setf (gethash (setting-name setting) explicit) t))
             (cond
               (override
                (configuration-set configuration setting (second override)
@@ -101,8 +106,7 @@ fails at load rather than at first use."
           (let ((cell (configuration--plist-cell (setting-name setting) durable)))
             (when (and cell
                        (eq (setting-scope setting) ':durable)
-                       (not (nth-value 1 (configuration-stored-value
-                                          configuration setting))))
+                       (not (gethash (setting-name setting) explicit)))
               (handler-case
                   (configuration-set configuration setting (second cell)
                                      :source ':durable)
