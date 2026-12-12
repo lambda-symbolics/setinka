@@ -113,8 +113,10 @@ configuration, or of =*CONFIGURATION*=, or of the configuration returned by
 stores it as a =:session= value, persists it when the setting is durable,
 calls each listener added with =CONFIGURATION-ADD-LISTENER= with the
 configuration, the setting, and the old and new values, and reconciles
-dependent settings. =CONFIGURATION-UNSET= returns a setting to its default and
-=CONFIGURATION-PERSIST= writes a durable setting's current value explicitly.
+dependent settings. =CONFIGURATION-UNSET= restores the default in memory.
+Corrections to dependents count as session changes and persist for durable
+settings. =CONFIGURATION-PERSIST= writes a durable setting's current value
+explicitly.
 
 * Deferred validation
 

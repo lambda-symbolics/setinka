@@ -146,15 +146,10 @@ rather than left to the default."
 
 (-> configuration-unset (configuration symbol) null)
 (defun configuration-unset (configuration name)
-  "Forget CONFIGURATION's stored value for NAME so its default applies again."
-  (let* ((setting (configuration-setting configuration name))
-         (old     (configuration-setting-value configuration setting)))
-    (with-lock-held ((configuration-lock configuration))
-      (remhash name (configuration-values configuration))
-      (remhash name (configuration-sources configuration)))
-    (configuration--note-change configuration setting
-                                :old old
-                                :new (configuration-setting-value configuration setting)))
+  "Restore NAME's default and reconcile dependent settings as a session change."
+  (let ((setting (configuration-setting configuration name)))
+    (when (configuration--forget configuration setting)
+      (configuration--reconcile-dependents configuration setting ':session)))
   nil)
 
 (-> configuration-add-listener (configuration (or symbol function)) null)
@@ -213,6 +208,20 @@ options."
                         (copy-list (configuration-listeners configuration))))
       (funcall listener configuration setting old new)))
   nil)
+
+(-> configuration--forget (configuration setting) boolean)
+(defun configuration--forget (configuration setting)
+  "Remove a stored value and notify listeners, returning true when removed."
+  (let* ((name    (setting-name setting))
+         (old     (configuration-setting-value configuration setting))
+         (removed (with-lock-held ((configuration-lock configuration))
+                    (remhash name (configuration-sources configuration))
+                    (remhash name (configuration-values configuration)))))
+    (when removed
+      (configuration--note-change configuration setting
+                                  :old old
+                                  :new (configuration-setting-value configuration setting)))
+    (not (null removed))))
 
 (-> configuration--reconcile-dependents (configuration setting configuration-source) null)
 (defun configuration--reconcile-dependents (configuration setting source)

@@ -298,6 +298,21 @@
     (test-equal "m" (config :size dependent-default)
                 :description "a dependent default waits for its next reconciliation")))
 
+(define-test test-unset-reconciles-dependents
+  (let* ((store         (make-instance 'memory-store))
+         (configuration (make-configuration :registry  (configuration-tests--registry)
+                                            :store     store
+                                            :overrides '(:family "large" :size "xl")))
+         (heard         nil))
+    (configuration-add-listener configuration
+                                (lambda (configuration setting old new)
+                                  (declare (ignore configuration))
+                                  (push (list (setting-name setting) old new) heard)))
+    (configuration-unset configuration :family)
+    (test-equal "s" (config :size configuration))
+    (test-equal '((:size "s")) (memory-store-writes store))
+    (test-equal '((:family "large" "small") (:size "xl" "s")) (reverse heard))))
+
 (define-test test-late-choice-options
   (dolist (case '((string "ready" ("ready") "ready")
                   (keyword "Ready" (:ready) :ready)))
