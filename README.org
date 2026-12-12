@@ -124,7 +124,9 @@ postpones reconciliation. =CONFIGURATION-VALIDATE-DEFERRED= ends the
 deferral and checks each deferrable setting in definition order: a failing
 durable value is forgotten so the default applies, a failing default of a
 setting with dependencies waits for the next reconciliation, and any other
-failure signals.
+failure signals. During deferral, choice text is available as supplied.
+At validation, matching keyword names become keywords before type and
+option checks, without rewriting the store.
 
 * Stores
 

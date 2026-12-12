@@ -297,3 +297,28 @@
     (configuration-validate-deferred dependent-default)
     (test-equal "m" (config :size dependent-default)
                 :description "a dependent default waits for its next reconciliation")))
+
+(define-test test-late-choice-options
+  (dolist (case '((string "ready" ("ready") "ready")
+                  (keyword "Ready" (:ready) :ready)))
+    (destructuring-bind (type text options expected) case
+      (let ((registry (make-setting-registry))
+            (calls    0))
+        (define-setting :mode (choice-setting :registry registry)
+          :type         type
+          :deferrable-p t
+          :options      (lambda (configuration)
+                          (declare (ignore configuration))
+                          (incf calls)
+                          options))
+        (flet ((deferred (value)
+                 (make-configuration :registry              registry
+                                     :overrides             (list :mode value)
+                                     :validation-deferred-p t)))
+          (let ((valid   (deferred text))
+                (invalid (deferred "missing")))
+            (test-signals setting-invalid (deferred 42))
+            (test-equal 0 calls)
+            (test-equal expected (config :mode (configuration-validate-deferred valid)))
+            (test-equal :override (configuration-setting-source valid :mode))
+            (test-signals setting-invalid (configuration-validate-deferred invalid))))))))

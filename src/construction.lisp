@@ -134,8 +134,7 @@ dependency is next stored. A failing explicit value always signals."
     (when (and (setting-deferrable-p setting)
                (not (eq (setting-scope setting) ':derived)))
       (handler-case
-          (setting-validate setting (configuration-setting-value configuration setting)
-                            configuration)
+          (configuration--validate-choice-or-value configuration setting)
         (setting-invalid (condition)
           (case (configuration-setting-source configuration (setting-name setting))
             (:durable
@@ -149,6 +148,25 @@ dependency is next stored. A failing explicit value always signals."
 
 
 ;;;; -- Private Functions --
+
+(-> configuration--validate-choice-or-value (configuration setting) null)
+(defun configuration--validate-choice-or-value (configuration setting)
+  "Resolve deferred choice text and validate without replaying a store write."
+  (let* ((old   (configuration-setting-value configuration setting))
+         (name  (setting-name setting))
+         (value (if (and (stringp old) (typep setting 'choice-setting)
+                         (configuration-setting-source configuration name))
+                    (setting-coerce setting old configuration)
+                    old)))
+    (setting-validate setting value configuration)
+    (unless (equal old value)
+      (let ((changed (with-lock-held ((configuration-lock configuration))
+                       (when (eq old (gethash name (configuration-values configuration)))
+                         (setf (gethash name (configuration-values configuration)) value)
+                         t))))
+        (when changed
+          (configuration--note-change configuration setting :old old :new value)))))
+  nil)
 
 (-> setting-registry--snapshot (setting-registry) setting-registry)
 (defun setting-registry--snapshot (registry)

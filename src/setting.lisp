@@ -74,7 +74,8 @@ setting it just stored, passing the SOURCE that change was stored with."))
 
 (defmethod setting-coerce ((setting choice-setting) (value string) configuration)
   "Match VALUE against keyword options case-insensitively, else keep the string."
-  (let ((options (setting-options setting configuration)))
+  (let ((options (unless (setting--deferred-p setting configuration)
+                   (setting-options setting configuration))))
     (or (find-if (lambda (option)
                    (and (keywordp option)
                         (string-equal (symbol-name option) value)))
@@ -86,7 +87,11 @@ setting it just stored, passing the SOURCE that change was stored with."))
 
 (defmethod setting-validate ((setting setting) value configuration)
   "Require VALUE to satisfy SETTING's type and, unless deferred, its validator."
-  (unless (typep value (setting-type setting))
+  (unless (or (typep value (setting-type setting))
+              ;; A keyword choice can only resolve text once its options exist.
+              (and (stringp value) (typep setting 'choice-setting)
+                   (setting--deferred-p setting configuration)
+                   (not (subtypep (setting-type setting) '(not keyword)))))
     (setting-reject setting value "~A does not accept ~S." (setting-label setting) value))
   (let ((validator (setting-validator setting)))
     (when (and validator (not (setting--deferred-p setting configuration)))
