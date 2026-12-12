@@ -138,7 +138,10 @@ dependency is next stored. A failing explicit value always signals."
         (setting-invalid (condition)
           (case (configuration-setting-source configuration (setting-name setting))
             (:durable
-             (configuration--forget configuration setting))
+             (configuration--forget configuration setting)
+             (unless (setting-dependencies setting)
+               (setting-validate setting (configuration-setting-value configuration setting)
+                                 configuration)))
             ((nil)
              (unless (setting-dependencies setting)
                (error condition)))

@@ -298,6 +298,27 @@
     (test-equal "m" (config :size dependent-default)
                 :description "a dependent default waits for its next reconciliation")))
 
+(define-test test-deferred-durable-fallback
+  (dolist (default '("valid" "invalid"))
+    (let ((registry (make-setting-registry))
+          (store    (make-instance 'memory-store :values '(:mode "obsolete"))))
+      (define-setting :mode (choice-setting :registry registry)
+        :scope        :durable
+        :deferrable-p t
+        :type         'string
+        :options      '("valid")
+        :default      default)
+      (let ((configuration (configuration-load :registry              registry
+                                               :store                 store
+                                               :validation-deferred-p t)))
+        (if (equal default "valid")
+            (test-equal default (config :mode (configuration-validate-deferred configuration)))
+            (test-equal default (setting-invalid-value
+                                 (test-signals setting-invalid
+                                   (configuration-validate-deferred configuration)))))
+        (test-equal nil (configuration-setting-source configuration :mode))
+        (test-equal nil (memory-store-writes store))))))
+
 (define-test test-unset-reconciles-dependents
   (let* ((store         (make-instance 'memory-store))
          (configuration (make-configuration :registry  (configuration-tests--registry)
