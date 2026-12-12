@@ -165,6 +165,11 @@ configuration, such as a registry of providers loaded by user code."))
     :reader        setting-registry-order
     :type          vector
     :documentation "The setting names in definition order.")
+   (dependents
+    :initform      nil
+    :accessor      setting-registry-dependents
+    :type          (or null hash-table)
+    :documentation "Definition-ordered dependents by name, built on first use.")
    (lock
     :initform      (make-lock "setinka registry")
     :reader        setting-registry-lock

@@ -298,6 +298,29 @@
     (test-equal "m" (config :size dependent-default)
                 :description "a dependent default waits for its next reconciliation")))
 
+(define-test test-ordered-dependent-chain
+  (let ((registry (make-setting-registry))
+        (heard    nil))
+    (define-setting :switch (boolean-setting :registry registry) :default t)
+    (dolist (pair '((:first :switch) (:second :switch) (:child :first)))
+      (let ((parent (second pair)))
+        (register-setting (make-instance 'choice-setting :name (first pair) :type 'keyword
+                                       :depends-on (list parent) :default :off
+                                       :options (lambda (configuration)
+                                                  (if (member (config parent configuration) '(t :on))
+                                                      '(:on)
+                                                      '(:off))))
+                          registry)))
+    (let* ((original (make-configuration :registry registry :overrides '(:switch nil :switch t)))
+           (copy     (configuration-copy original)))
+      (test-equal nil (config :switch copy))
+      (configuration-add-listener copy (lambda (configuration setting old new)
+                                         (declare (ignore configuration old new))
+                                         (push (setting-name setting) heard)))
+      (setf (config :switch copy) t)
+      (test-equal '(:switch :first :child :second) (reverse heard))
+      (test-equal :off (config :child original)))))
+
 (define-test test-deferred-durable-fallback
   (dolist (default '("valid" "invalid"))
     (let ((registry (make-setting-registry))

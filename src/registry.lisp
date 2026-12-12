@@ -20,8 +20,24 @@ registry so its setting names cannot collide with an application's.")
     (with-lock-held ((setting-registry-lock registry))
       (unless (nth-value 1 (gethash name (setting-registry-table registry)))
         (vector-push-extend name (setting-registry-order registry)))
-      (setf (gethash name (setting-registry-table registry)) setting)))
+      (setf (gethash name (setting-registry-table registry)) setting
+            (setting-registry-dependents registry)           nil)))
   setting)
+
+(-> setting-registry--dependents (setting-registry symbol) list)
+(defun setting-registry--dependents (registry name)
+  "Return the dependents of NAME in definition order, sharing the list across reads."
+  (with-lock-held ((setting-registry-lock registry))
+    (unless (setting-registry-dependents registry)
+      (let ((index (make-hash-table :test #'eq))
+            (order (setting-registry-order registry)))
+        (loop for i downfrom (1- (length order)) to 0
+              for setting = (gethash (aref order i) (setting-registry-table registry))
+              do (dolist (dependency (setting-dependencies setting))
+                   (unless (eq setting (first (gethash dependency index)))
+                     (push setting (gethash dependency index)))))
+        (setf (setting-registry-dependents registry) index)))
+    (values (gethash name (setting-registry-dependents registry)))))
 
 (-> find-setting (symbol &optional setting-registry) setting)
 (defun find-setting (name &optional (registry *settings*))

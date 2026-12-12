@@ -226,8 +226,7 @@ options."
 (-> configuration--reconcile-dependents (configuration setting configuration-source) null)
 (defun configuration--reconcile-dependents (configuration setting source)
   "Reconcile every setting of CONFIGURATION depending on SETTING, stored from SOURCE."
-  (let ((name (setting-name setting)))
-    (dolist (dependent (configuration-setting-list configuration))
-      (when (member name (setting-dependencies dependent))
-        (setting-reconcile dependent configuration source))))
+  (dolist (dependent (setting-registry--dependents (configuration-registry configuration)
+                                                  (setting-name setting)))
+    (setting-reconcile dependent configuration source))
   nil)

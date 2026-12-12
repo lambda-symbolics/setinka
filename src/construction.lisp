@@ -80,11 +80,12 @@ fails at load rather than at first use."
                                       :registry              (setting-registry--snapshot registry)
                                       :store                 store
                                       :validation-deferred-p validation-deferred-p))
+        (inputs        (configuration--plist-index overrides))
         (explicit      (make-hash-table :test #'eq)))
     (configuration--check-override-names configuration overrides)
     (dolist (setting (configuration-setting-list configuration))
       (unless (eq (setting-scope setting) ':derived)
-        (let ((override (configuration--plist-cell (setting-name setting) overrides)))
+        (let ((override (gethash (setting-name setting) inputs)))
           (multiple-value-bind (environment environment-p)
               (if environment-p
                   (configuration--environment-value setting)
@@ -101,9 +102,9 @@ fails at load rather than at first use."
                (configuration-set configuration setting environment
                                   :source ':environment)))))))
     (when durable-p
-      (let ((durable (configuration-durable-values configuration)))
+      (let ((durable (configuration--plist-index (configuration-durable-values configuration))))
         (dolist (setting (configuration-setting-list configuration))
-          (let ((cell (configuration--plist-cell (setting-name setting) durable)))
+          (let ((cell (gethash (setting-name setting) durable)))
             (when (and cell
                        (eq (setting-scope setting) ':durable)
                        (not (gethash (setting-name setting) explicit)))
@@ -179,12 +180,14 @@ dependency is next stored. A failing explicit value always signals."
       (register-setting setting snapshot))
     snapshot))
 
-(-> configuration--plist-cell (symbol list) list)
-(defun configuration--plist-cell (name plist)
-  "Return the tail of PLIST whose first element is the key NAME, or NIL."
-  (loop for tail on plist by (partial #'nthcdr 2)
-        when (eq (first tail) name)
-          return tail))
+(-> configuration--plist-index (list) hash-table)
+(defun configuration--plist-index (plist)
+  "Index the first cell for each name in PLIST, preserving explicit NIL values."
+  (let ((index (make-hash-table :test #'eq)))
+    (loop for tail on plist by #'cddr
+          unless (gethash (first tail) index)
+            do (setf (gethash (first tail) index) tail))
+    index))
 
 (-> configuration--check-override-names (configuration list) null)
 (defun configuration--check-override-names (configuration overrides)
@@ -196,11 +199,13 @@ dependency is next stored. A failing explicit value always signals."
 (-> configuration--apply-overrides (configuration list) null)
 (defun configuration--apply-overrides (configuration overrides)
   "Store OVERRIDES in CONFIGURATION with the :OVERRIDE source, in definition order."
-  (configuration--check-override-names configuration overrides)
-  (dolist (setting (configuration-setting-list configuration))
-    (let ((cell (configuration--plist-cell (setting-name setting) overrides)))
-      (when cell
-        (configuration-set configuration setting (second cell) :source ':override))))
+  (when overrides
+    (configuration--check-override-names configuration overrides)
+    (let ((index (configuration--plist-index overrides)))
+      (dolist (setting (configuration-setting-list configuration))
+        (let ((cell (gethash (setting-name setting) index)))
+          (when cell
+            (configuration-set configuration setting (second cell) :source ':override))))))
   nil)
 
 (-> configuration--environment-value (setting) (values t boolean))
